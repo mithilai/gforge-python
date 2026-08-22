@@ -1,0 +1,4 @@
+# Normalise to LF in the repository. The generated pre-commit shim is a POSIX
+# sh script, so CRLF must never reach it.
+* text=auto eol=lf
+*.png binary

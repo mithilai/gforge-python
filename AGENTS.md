@@ -12,7 +12,8 @@ Contributor rules for any AI or automation agent working on GForge (Python).
 
 GForge is a secure global Git hooks installer for developer workstations. This
 repository is the **Python port** of [psspl-gaurang/gforge][upstream]; the
-original design and detection engine are Gaurang Joshi's work.
+original design and detection engine are the work of Gaurang Joshi, Shrey
+Tandel, and Dwij Acharya, who contributed to it equally.
 
 Do not expand it into:
 

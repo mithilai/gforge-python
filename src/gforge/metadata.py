@@ -1,8 +1,14 @@
-"""Single source of truth for the installed version.
+"""Single source of truth for the package's identity and version.
 
-Read from the installed distribution metadata so ``gforge version`` can never
-drift from what is actually installed; falls back to the literal below when the
-package is run from a source tree that was never installed.
+Two names matter here and they are deliberately different:
+
+* :data:`DISTRIBUTION_NAME` - the PyPI project (``pip install gforge-python``).
+* :data:`PACKAGE_NAME` - the import package and the CLI command (``gforge``).
+
+The version is read from the installed distribution metadata so ``gforge
+version`` can never drift from what is actually installed; it falls back to the
+literal below when the package is run from a source tree that was never
+installed.
 """
 
 from __future__ import annotations
@@ -10,6 +16,10 @@ from __future__ import annotations
 from importlib.metadata import PackageNotFoundError
 from importlib.metadata import version as _distribution_version
 
+#: The PyPI project name. Used for the registry lookup and the pip upgrade target.
+DISTRIBUTION_NAME = "gforge-python"
+
+#: The import package and the console-script name.
 PACKAGE_NAME = "gforge"
 
 #: Kept in sync with ``project.version`` in ``pyproject.toml``; used only when
@@ -17,8 +27,8 @@ PACKAGE_NAME = "gforge"
 _FALLBACK_VERSION = "0.1.0"
 
 try:
-    VERSION: str = _distribution_version(PACKAGE_NAME)
+    VERSION: str = _distribution_version(DISTRIBUTION_NAME)
 except PackageNotFoundError:  # pragma: no cover - only hit in a bare checkout
     VERSION = _FALLBACK_VERSION
 
-__all__ = ["PACKAGE_NAME", "VERSION"]
+__all__ = ["DISTRIBUTION_NAME", "PACKAGE_NAME", "VERSION"]

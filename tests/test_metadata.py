@@ -6,7 +6,7 @@ from pathlib import Path
 import tomllib
 
 import gforge
-from gforge.metadata import PACKAGE_NAME, VERSION
+from gforge.metadata import DISTRIBUTION_NAME, PACKAGE_NAME, VERSION
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
@@ -21,7 +21,7 @@ def test_version_matches_pyproject():
         pyproject = tomllib.load(handle)
 
     assert pyproject["project"]["version"] == VERSION
-    assert pyproject["project"]["name"] == PACKAGE_NAME
+    assert pyproject["project"]["name"] == DISTRIBUTION_NAME
 
 
 def test_the_fallback_version_matches_pyproject():
@@ -34,14 +34,33 @@ def test_the_fallback_version_matches_pyproject():
     assert pyproject["project"]["version"] == _FALLBACK_VERSION
 
 
+def test_the_distribution_and_import_names_are_distinct():
+    """PyPI carries `gforge-python`; the module and command stay `gforge`."""
+    assert DISTRIBUTION_NAME == "gforge-python"
+    assert PACKAGE_NAME == "gforge"
+    assert gforge.__name__ == PACKAGE_NAME
+
+
+def test_the_console_script_is_named_for_the_import_package():
+    with (PROJECT_ROOT / "pyproject.toml").open("rb") as handle:
+        pyproject = tomllib.load(handle)
+
+    assert pyproject["project"]["scripts"] == {PACKAGE_NAME: "gforge.cli:main"}
+
+
 def test_the_package_exposes_its_public_surface():
     assert gforge.VERSION == VERSION
     assert callable(gforge.run_cli)
 
 
-def test_attribution_files_are_present_and_credit_the_original_author():
+ORIGINAL_AUTHORS = ("Gaurang Joshi", "Shrey Tandel", "Dwij Acharya")
+
+
+def test_attribution_files_credit_every_original_author():
+    """All three built GForge; the port must never drop one of them."""
     notice = (PROJECT_ROOT / "NOTICE").read_text(encoding="utf-8")
-    assert "Gaurang Joshi" in notice
+    for author in ORIGINAL_AUTHORS:
+        assert author in notice, author
     assert "psspl-gaurang/gforge" in notice
 
     licence = (PROJECT_ROOT / "LICENSE").read_text(encoding="utf-8")
@@ -50,3 +69,14 @@ def test_attribution_files_are_present_and_credit_the_original_author():
     readme = (PROJECT_ROOT / "README.md").read_text(encoding="utf-8")
     assert "Credits and attribution" in readme
     assert "psspl-gaurang/gforge" in readme
+    for author in ORIGINAL_AUTHORS:
+        assert author in readme, author
+
+
+def test_pyproject_lists_every_original_author():
+    with (PROJECT_ROOT / "pyproject.toml").open("rb") as handle:
+        pyproject = tomllib.load(handle)
+
+    names = [author["name"] for author in pyproject["project"]["authors"]]
+    for author in ORIGINAL_AUTHORS:
+        assert author in names, author

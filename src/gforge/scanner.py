@@ -8,9 +8,9 @@ installed into (whose path changes across virtualenvs and interpreter upgrades).
 It never prints matched secret values - only file paths, line numbers, and rule
 identifiers.
 
-Ported from the Node.js original by Gaurang Joshi
-(https://github.com/psspl-gaurang/gforge), Apache-2.0. The detection strategy
-and heuristics below are that project's; see ``NOTICE``.
+Ported from the Node.js original by Gaurang Joshi, Shrey Tandel, and Dwij
+Acharya (https://github.com/psspl-gaurang/gforge), Apache-2.0. The detection
+strategy and heuristics below are that project's; see ``NOTICE``.
 """
 
 from __future__ import annotations
@@ -31,6 +31,9 @@ from typing import Callable, Dict, List, Optional, Pattern, Sequence, Tuple
 # literal placeholder in source; only used for the update-available notice.
 RUNNING_VERSION = "__GFORGE_VERSION__"
 
+# The PyPI project (pip/registry target) and the import package are different
+# names; this module is standalone, so it carries both itself.
+DISTRIBUTION_NAME = "gforge-python"
 PACKAGE_NAME = "gforge"
 
 
@@ -1116,7 +1119,7 @@ def run_pre_commit(write: Optional[Callable[[str], object]] = None) -> int:
 # background process also upgrades the package.
 # ---------------------------------------------------------------------------
 UPDATE_CACHE_TTL_SECONDS = 24 * 60 * 60
-REGISTRY_URL = f"https://pypi.org/pypi/{PACKAGE_NAME}/json"
+REGISTRY_URL = f"https://pypi.org/pypi/{DISTRIBUTION_NAME}/json"
 SEMVER_RE = re.compile(r"^\d+\.\d+(?:\.\d+)?(?:[-+.][0-9A-Za-z.-]+)?$")
 AUTO_UPDATE_OPT_OUT = frozenset({"0", "false", "off", "no"})
 
@@ -1203,7 +1206,10 @@ def fetch_latest_version(timeout: float = 6.0) -> Optional[str]:
     try:
         request = urllib.request.Request(
             REGISTRY_URL,
-            headers={"Accept": "application/json", "User-Agent": f"gforge/{RUNNING_VERSION}"},
+            headers={
+                "Accept": "application/json",
+                "User-Agent": f"{DISTRIBUTION_NAME}/{RUNNING_VERSION}",
+            },
         )
         with urllib.request.urlopen(request, timeout=timeout) as response:  # noqa: S310
             payload = json.loads(response.read().decode("utf-8"))
@@ -1247,7 +1253,7 @@ def run_update_check() -> None:
                 "install",
                 "--upgrade",
                 "--disable-pip-version-check",
-                PACKAGE_NAME,
+                DISTRIBUTION_NAME,
             ],
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,

@@ -2,17 +2,24 @@ GForge for Python
 Copyright (c) 2026 Mithil Maske <mithilm21@gmail.com>
 
 This product is a Python port of GForge, and includes software developed by
-Gaurang Joshi.
+Gaurang Joshi, Shrey Tandel, and Dwij Acharya.
 
-  GForge (original Node.js implementation)
+  ---- NOTICE from the original project, reproduced verbatim ----
+
+  Developer Workstation Automation
   Copyright (c) 2026 Gaurang Joshi <gaurangnil@gmail.com>
   Originally created by Gaurang Joshi <gaurangnil@gmail.com>
+  If you redistribute this software, please preserve this notice.
+
+  ---- end of original NOTICE ----
+
+  GForge (original Node.js implementation)
   https://github.com/psspl-gaurang/gforge
   Licensed under the Apache License, Version 2.0.
 
 The idea, the product design, the command surface, the detection strategy, and
-the detection heuristics in this package originate with Gaurang Joshi and the
-GForge contributors. This port translates that work to Python; it does not
-claim originality over it.
+the detection heuristics in this package originate with the GForge project.
+Gaurang Joshi, Shrey Tandel, and Dwij Acharya contributed to that work equally.
+This port translates it to Python; it does not claim originality over it.
 
 If you redistribute this software, please preserve this notice.

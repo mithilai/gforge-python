@@ -16,9 +16,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, List, Optional, Sequence
 
-from gforge.metadata import PACKAGE_NAME
+from gforge.metadata import DISTRIBUTION_NAME, PACKAGE_NAME
 
-REGISTRY_URL = f"https://pypi.org/pypi/{PACKAGE_NAME}/json"
+REGISTRY_URL = f"https://pypi.org/pypi/{DISTRIBUTION_NAME}/json"
 SEMVER_RE = re.compile(r"^\d+\.\d+(?:\.\d+)?(?:[-+.][0-9A-Za-z.-]+)?$")
 
 VersionFetcher = Callable[[], Optional[str]]
@@ -92,7 +92,7 @@ def get_latest_version(timeout: float = 8.0) -> Optional[str]:
     try:
         request = urllib.request.Request(
             REGISTRY_URL,
-            headers={"Accept": "application/json", "User-Agent": f"{PACKAGE_NAME}-cli"},
+            headers={"Accept": "application/json", "User-Agent": f"{DISTRIBUTION_NAME}-cli"},
         )
         with urllib.request.urlopen(request, timeout=timeout) as response:  # noqa: S310
             payload = json.loads(response.read().decode("utf-8"))
@@ -130,12 +130,20 @@ def perform_self_upgrade(
     python = python_path if python_path is not None else sys.executable
 
     status = run(
-        [python, "-m", "pip", "install", "--upgrade", "--disable-pip-version-check", PACKAGE_NAME]
+        [
+            python,
+            "-m",
+            "pip",
+            "install",
+            "--upgrade",
+            "--disable-pip-version-check",
+            DISTRIBUTION_NAME,
+        ]
     )
     if status != 0:
         return UpgradeResult(
             ok=False,
-            error=f"pip install --upgrade {PACKAGE_NAME} exited with status {status}",
+            error=f"pip install --upgrade {DISTRIBUTION_NAME} exited with status {status}",
         )
 
     previous = os.environ.get("GFORGE_NO_SELF_UPDATE")
@@ -152,6 +160,7 @@ def perform_self_upgrade(
 
 
 __all__ = [
+    "DISTRIBUTION_NAME",
     "PACKAGE_NAME",
     "REGISTRY_URL",
     "UpgradeResult",

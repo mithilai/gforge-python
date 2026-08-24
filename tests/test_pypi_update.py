@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from gforge.metadata import PACKAGE_NAME
+from gforge.metadata import DISTRIBUTION_NAME, PACKAGE_NAME
 from gforge.pypi_update import (
     compare_versions,
     is_newer,
@@ -80,7 +80,7 @@ def test_self_upgrade_installs_then_reruns_the_command_with_the_new_code():
         "install",
         "--upgrade",
         "--disable-pip-version-check",
-        PACKAGE_NAME,
+        DISTRIBUTION_NAME,
     ]
     assert calls[1] == ["/usr/bin/python3", "-m", PACKAGE_NAME, "install"]
 

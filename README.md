@@ -4,8 +4,8 @@
 > consistent development standards through Git automation, quality gates, and
 > developer tooling.
 
-[![PyPI version](https://img.shields.io/pypi/v/gforge.svg)](https://pypi.org/project/gforge/)
-[![Python versions](https://img.shields.io/pypi/pyversions/gforge.svg)](https://pypi.org/project/gforge/)
+[![PyPI version](https://img.shields.io/pypi/v/gforge-python.svg)](https://pypi.org/project/gforge-python/)
+[![Python versions](https://img.shields.io/pypi/pyversions/gforge-python.svg)](https://pypi.org/project/gforge-python/)
 [![platforms](https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-informational)](#cross-platform-support)
 [![license](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
@@ -15,8 +15,9 @@ global Git hook that stops credentials from ever entering your history, on every
 repository, across your whole team.
 
 > **This is the Python port of [GForge][upstream].** The idea, the product design,
-> and the detection engine are the work of **[Gaurang Joshi][gaurang]** and the
-> GForge contributors. See [Credits and attribution](#credits-and-attribution).
+> and the detection engine are the work of **Gaurang Joshi**, **Shrey Tandel**, and
+> **Dwij Acharya**, who built the original together.
+> See [Credits and attribution](#credits-and-attribution).
 
 ---
 
@@ -60,9 +61,11 @@ so the standard is enforced by default, not by discipline.
 ## Installation
 
 ```bash
-pipx install gforge   # or: pip install --user gforge
+pipx install gforge-python   # or: pip install --user gforge-python
 gforge install
 ```
+
+The PyPI project is `gforge-python`; the command it installs is `gforge`.
 
 `gforge install` is the one-time setup step: it writes the managed hook and points
 your global `core.hooksPath` at it. From the next commit onward, changes are
@@ -243,8 +246,9 @@ are the ones Python's packaging model forces:
 | | Node (`npm i -g gforge`) | Python (this port) |
 | --- | --- | --- |
 | Setup | Automatic via `postinstall` | Explicit `gforge install` |
-| Self-upgrade | `npm install -g gforge@latest` | `pip install --upgrade gforge` |
+| Self-upgrade | `npm install -g gforge@latest` | `pip install --upgrade gforge-python` |
 | Version source | `package.json` | Installed distribution metadata |
+| Package name | `gforge` | `gforge-python` on PyPI, `gforge` to import and run |
 | Hook engine | `~/.gforge/hooks/gforge-scan.mjs` | `~/.gforge/hooks/gforge_scan.py` |
 | Interpreter preference | `node` from `PATH`, then baked path | Baked path first, then `PATH` |
 
@@ -263,15 +267,23 @@ The secret firewall is the first governance capability. Planned directions:
 
 ## Credits and attribution
 
-**GForge was created by [Gaurang Joshi][gaurang]** ([psspl-gaurang][gaurang]). The
-original Node.js implementation lives at **[github.com/psspl-gaurang/gforge][upstream]**
-and is the source of everything that makes this tool what it is: the idea, the
-product design, the command surface, the layered detection strategy, and the
-carefully tuned false-positive heuristics that the test suite here still encodes.
+**GForge was created by Gaurang Joshi, Shrey Tandel, and Dwij Acharya**, who
+contributed to it equally. The original Node.js implementation lives at
+**[github.com/psspl-gaurang/gforge][upstream]** and is the source of everything
+that makes this tool what it is: the idea, the product design, the command
+surface, the layered detection strategy, and the carefully tuned false-positive
+heuristics that the test suite here still encodes.
 
-This package is a Python translation of that work, published under the same
-Apache-2.0 licence, with the original `NOTICE` preserved. It is not a fork that
-claims originality — if GForge is useful to you, the credit belongs upstream.
+| | |
+| --- | --- |
+| **Gaurang Joshi** | Original author — [@psspl-gaurang][gaurang] |
+| **Shrey Tandel** | Original author |
+| **Dwij Acharya** | Original author |
+
+This package is a Python translation of their work, published under the same
+Apache-2.0 licence, with the original `NOTICE` reproduced verbatim. It is not a
+fork that claims originality — if GForge is useful to you, the credit belongs
+upstream.
 
 Thanks to everyone who has contributed to GForge:
 

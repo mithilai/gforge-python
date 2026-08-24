@@ -3,7 +3,7 @@ requires = ["hatchling>=1.24"]
 build-backend = "hatchling.build"
 
 [project]
-name = "gforge"
+name = "gforge-python"
 version = "0.1.0"
 description = "A git firewall: a global pre-commit hook that blocks commits containing secrets (passwords, keys, tokens, .env files) across macOS, Linux, and Windows."
 readme = "README.md"
@@ -25,8 +25,12 @@ keywords = [
     "cli",
     "global-hooks",
 ]
+# Original GForge authors first - the design and detection engine are their work
+# and the three of them contributed to it equally. This port is maintained here.
 authors = [
     { name = "Gaurang Joshi", email = "gaurangnil@gmail.com" },
+    { name = "Shrey Tandel" },
+    { name = "Dwij Acharya" },
     { name = "Mithil Maske", email = "mithilm21@gmail.com" },
 ]
 maintainers = [{ name = "Mithil Maske", email = "mithilm21@gmail.com" }]

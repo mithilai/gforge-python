@@ -1,9 +1,13 @@
 from __future__ import annotations
 
 import re
+import sys
 from pathlib import Path
 
-import tomllib
+if sys.version_info >= (3, 11):
+    import tomllib
+else:  # Python 3.9/3.10: tomllib landed in 3.11, tomli is its backport.
+    import tomli as tomllib
 
 import gforge
 from gforge.metadata import DISTRIBUTION_NAME, PACKAGE_NAME, VERSION

@@ -4,11 +4,12 @@ build-backend = "hatchling.build"
 
 [project]
 name = "gforge-python"
-version = "0.1.0"
+version = "0.1.1"
 description = "A git firewall: a global pre-commit hook that blocks commits containing secrets (passwords, keys, tokens, .env files) across macOS, Linux, and Windows."
 readme = "README.md"
 requires-python = ">=3.9"
-license = { file = "LICENSE" }
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
 keywords = [
     "git",
     "git-hooks",
@@ -27,18 +28,22 @@ keywords = [
 ]
 # Original GForge authors first - the design and detection engine are their work
 # and the three of them contributed to it equally. This port is maintained here.
+#
+# Deliberately name-only: PEP 621 sends any author carrying an email into
+# Author-email, which PyPI hides behind an envelope icon, and only name-only
+# authors reach the visible "Author" line. Mixing the two forms splits the
+# credits. Contact details belong on maintainers instead.
 authors = [
-    { name = "Gaurang Joshi", email = "gaurangnil@gmail.com" },
+    { name = "Gaurang Joshi" },
     { name = "Shrey Tandel" },
     { name = "Dwij Acharya" },
-    { name = "Mithil Maske", email = "mithilm21@gmail.com" },
+    { name = "Mithil Maske" },
 ]
 maintainers = [{ name = "Mithil Maske", email = "mithilm21@gmail.com" }]
 classifiers = [
     "Development Status :: 4 - Beta",
     "Environment :: Console",
     "Intended Audience :: Developers",
-    "License :: OSI Approved :: Apache Software License",
     "Operating System :: MacOS",
     "Operating System :: Microsoft :: Windows",
     "Operating System :: POSIX :: Linux",

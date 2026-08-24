@@ -80,3 +80,19 @@ def test_pyproject_lists_every_original_author():
     names = [author["name"] for author in pyproject["project"]["authors"]]
     for author in ORIGINAL_AUTHORS:
         assert author in names, author
+
+
+def test_authors_are_name_only_so_every_credit_stays_visible():
+    """PEP 621 hides any author carrying an email behind PyPI's envelope icon.
+
+    Only name-only authors reach the visible "Author" line, so mixing the two
+    forms silently splits the credits - which is exactly how Gaurang Joshi
+    disappeared from the 0.1.0 listing. Contact belongs on maintainers.
+    """
+    with (PROJECT_ROOT / "pyproject.toml").open("rb") as handle:
+        pyproject = tomllib.load(handle)
+
+    authors = pyproject["project"]["authors"]
+    assert [a["name"] for a in authors][: len(ORIGINAL_AUTHORS)] == list(ORIGINAL_AUTHORS)
+    assert all("email" not in author for author in authors), authors
+    assert pyproject["project"]["maintainers"], "contact details must live on maintainers"

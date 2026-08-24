@@ -24,7 +24,7 @@ PACKAGE_NAME = "gforge"
 
 #: Kept in sync with ``project.version`` in ``pyproject.toml``; used only when
 #: distribution metadata is unavailable (e.g. running straight from a checkout).
-_FALLBACK_VERSION = "0.1.1"
+_FALLBACK_VERSION = "0.1.2"
 
 try:
     VERSION: str = _distribution_version(DISTRIBUTION_NAME)

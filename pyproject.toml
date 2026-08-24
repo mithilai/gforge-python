@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "gforge-python"
-version = "0.1.1"
+version = "0.1.2"
 description = "A git firewall: a global pre-commit hook that blocks commits containing secrets (passwords, keys, tokens, .env files) across macOS, Linux, and Windows."
 readme = "README.md"
 requires-python = ">=3.9"

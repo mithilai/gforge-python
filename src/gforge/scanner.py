@@ -1226,7 +1226,12 @@ def run_update_check() -> None:
 
     try:
         cache_path = _update_cache_path()
-        cache_path.parent.mkdir(parents=True, exist_ok=True)
+        # This worker is detached, so `gforge uninstall` can land while it is in
+        # flight. Recreating the managed directory here would leave a file behind
+        # after an uninstall that reported success, so treat a missing directory
+        # as "no longer installed" and write nothing.
+        if not cache_path.parent.is_dir():
+            return
         # Always stamp checkedAt so a failed check still waits a day before retrying.
         with cache_path.open("w", encoding="utf-8") as handle:
             json.dump({"checkedAt": time.time(), "latest": latest}, handle)

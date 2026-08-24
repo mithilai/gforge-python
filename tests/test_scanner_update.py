@@ -32,8 +32,9 @@ from gforge.scanner import (
 
 @pytest.fixture
 def cache(tmp_path, monkeypatch):
-    """Redirect the update cache into tmp_path."""
+    """Redirect the update cache into tmp_path, as if GForge were installed."""
     path = tmp_path / ".gforge" / "update-check.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
     monkeypatch.setattr(scanner, "_update_cache_path", lambda: path)
     return path
 
@@ -97,7 +98,6 @@ def test_update_cache_path_sits_under_the_home_gforge_directory(tmp_path, monkey
 
 
 def test_notice_is_printed_when_a_newer_version_is_cached(cache, spawns, baked):
-    cache.parent.mkdir(parents=True)
     cache.write_text(json.dumps({"checkedAt": time.time(), "latest": "9.9.9"}), encoding="utf-8")
     written: list[str] = []
 
@@ -110,7 +110,6 @@ def test_notice_is_printed_when_a_newer_version_is_cached(cache, spawns, baked):
 
 
 def test_no_notice_when_already_current(cache, spawns, baked):
-    cache.parent.mkdir(parents=True)
     cache.write_text(json.dumps({"checkedAt": time.time(), "latest": "1.0.0"}), encoding="utf-8")
     written: list[str] = []
 
@@ -120,7 +119,6 @@ def test_no_notice_when_already_current(cache, spawns, baked):
 
 def test_no_notice_from_a_source_tree_even_with_a_cache(cache, spawns):
     """An unsubstituted placeholder cannot be compared, so stay quiet."""
-    cache.parent.mkdir(parents=True)
     cache.write_text(json.dumps({"checkedAt": time.time(), "latest": "9.9.9"}), encoding="utf-8")
     written: list[str] = []
 
@@ -137,7 +135,6 @@ def test_a_missing_cache_triggers_one_background_check(cache, spawns):
 
 
 def test_a_stale_cache_triggers_a_background_check(cache, spawns, baked):
-    cache.parent.mkdir(parents=True)
     stale = time.time() - (scanner.UPDATE_CACHE_TTL_SECONDS + 60)
     cache.write_text(json.dumps({"checkedAt": stale, "latest": "1.0.0"}), encoding="utf-8")
 
@@ -147,7 +144,6 @@ def test_a_stale_cache_triggers_a_background_check(cache, spawns, baked):
 
 @pytest.mark.parametrize("body", ["not json at all", "[]", '"a string"', ""])
 def test_a_corrupt_cache_never_raises(cache, spawns, baked, body):
-    cache.parent.mkdir(parents=True)
     cache.write_text(body, encoding="utf-8")
     written: list[str] = []
 
@@ -347,9 +343,14 @@ def test_no_upgrade_when_this_interpreter_does_not_own_gforge(cache, monkeypatch
 
 
 def test_update_check_survives_an_unwritable_cache(tmp_path, monkeypatch, pip_calls):
-    unwritable = tmp_path / "nope"
-    unwritable.write_text("a file where a directory should be", encoding="utf-8")
-    monkeypatch.setattr(scanner, "_update_cache_path", lambda: unwritable / "update-check.json")
+    """The managed directory exists, but the cache path itself cannot be opened."""
+    managed = tmp_path / ".gforge"
+    managed.mkdir()
+    # A directory sitting where the cache file belongs: opening it for writing
+    # raises, and that must be swallowed like any other cache failure.
+    blocked = managed / "update-check.json"
+    blocked.mkdir()
+    monkeypatch.setattr(scanner, "_update_cache_path", lambda: blocked)
     monkeypatch.setattr(scanner, "fetch_latest_version", lambda: None)
 
     run_update_check()  # must not raise
@@ -431,3 +432,20 @@ def test_main_reads_sys_argv_when_no_arguments_are_given(monkeypatch):
 
     assert main() == 0
     assert ran == [1]
+
+
+def test_the_background_check_writes_nothing_after_an_uninstall(tmp_path, monkeypatch, pip_calls):
+    """The worker is detached, so an uninstall can land while it is in flight.
+
+    Recreating ~/.gforge here would leave a file behind after an uninstall that
+    already reported success, so a missing managed directory means "stop".
+    """
+    removed = tmp_path / ".gforge" / "update-check.json"  # parent never created
+    monkeypatch.setattr(scanner, "_update_cache_path", lambda: removed)
+    monkeypatch.setattr(scanner, "fetch_latest_version", lambda: "9.9.9")
+
+    run_update_check()
+
+    assert not removed.exists()
+    assert not removed.parent.exists(), "the managed directory must not be recreated"
+    assert pip_calls == []

@@ -19,9 +19,9 @@ from gforge import scanner
 from gforge.scanner import (
     GENERIC_SECRET_RULE_ID,
     _git,
-    _line_of_substring,
     _repository_root,
     _staged_or_working_file,
+    dotenv_secret_lines,
     load_allowlist,
     load_dotenv_secrets,
     looks_like_dotenv_secret,
@@ -118,11 +118,12 @@ def test_staged_or_working_file_prefers_staged_then_falls_back(git_repo, stage):
     assert _staged_or_working_file(str(git_repo), "absent.txt") is None
 
 
-def test_line_of_substring_is_one_based_and_zero_when_absent():
+def test_dotenv_secret_lines_are_one_based_and_empty_when_absent():
     content = "alpha\nbeta\ngamma\n"
-    assert _line_of_substring(content, "alpha") == 1
-    assert _line_of_substring(content, "gamma") == 3
-    assert _line_of_substring(content, "missing") == 0
+    assert dotenv_secret_lines(content, ["alpha"]) == [1]
+    assert dotenv_secret_lines(content, ["gamma"]) == [3]
+    assert dotenv_secret_lines(content, ["missing"]) == []
+    assert dotenv_secret_lines(content, []) == []
 
 
 # --- allowlist loading -------------------------------------------------------

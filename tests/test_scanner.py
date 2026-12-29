@@ -6,7 +6,10 @@ tokens, a sample DB password). They are fake; see ``.gforgeignore``.
 
 from __future__ import annotations
 
+import random
 import re
+import string
+import time
 from typing import List
 
 from gforge.scanner import (
@@ -15,8 +18,10 @@ from gforge.scanner import (
     entropy_candidates,
     format_report,
     is_env_template,
+    looks_like_dotenv_secret,
     match_filename_rule,
     parse_allowlist,
+    reads_as_words,
     scan_staged,
     scan_text,
     shannon_entropy,
@@ -484,3 +489,203 @@ def test_shannon_entropy_scores_random_strings_above_plain_text():
     assert shannon_entropy("Zx9Kq2mVbN7pLwR4tYaSdFgHjKl") > 4.2
     assert shannon_entropy("a" * 20) < 1
     assert shannon_entropy("") == 0
+
+
+# --- false positives reported from real projects ----------------------------
+
+
+def dotenv_lines(text: str, *secrets: str) -> List[int]:
+    result = scan_staged(
+        allowlist=[],
+        files=["notes.md"],
+        dotenv_secrets=list(secrets),
+        read=lambda _: text,
+        use_gitleaks=False,
+    )
+    return [f.line for f in result.findings if f.rule_id == "hardcoded-dotenv-secret"]
+
+
+def test_inline_allow_also_applies_to_the_dotenv_cross_reference():
+    assert dotenv_lines("host mail-relay-77x <!-- gforge:allow -->", "mail-relay-77x") == []
+    # Allowing one line does not allow the same value on another.
+    text = "a mail-relay-77x # gforge:allow\nb mail-relay-77x"
+    assert dotenv_lines(text, "mail-relay-77x") == [2]
+
+
+def test_the_dotenv_cross_reference_reports_every_matching_line():
+    text = "a Zx9Kq2mVbN\nb\nc pLwR4tYaSd Zx9Kq2mVbN\nd Zx9Kq2mVbN"
+    assert dotenv_lines(text, "Zx9Kq2mVbN", "pLwR4tYaSd") == [1, 3, 4]
+
+
+def test_a_word_like_dotenv_value_must_match_as_a_whole_word():
+    assert dotenv_lines("engine: postgresql", "postgres") == []
+    assert dotenv_lines("password is postgres.", "postgres") == [1]
+    assert dotenv_lines(r'print("user\npostgres")', "postgres") == [1]
+    assert dotenv_lines("mysql -uroot -ppostgres app", "postgres") == [1]
+    assert dotenv_lines("url?k%3Dpostgres", "postgres") == [1]
+    # A long or random value cannot occur by accident, so it matches anywhere.
+    assert dotenv_lines("xSunflowerfieldx", "Sunflowerfield") == [1]
+    assert dotenv_lines("url?k%3DZx9Kq2mVbNtail", "Zx9Kq2mVbN") == [1]
+
+
+def test_public_dotenv_values_are_not_secrets():
+    for key, value in (
+        ("MAIL_SERVER", "smtp.office365.com"),
+        ("MODEL_NAME", "openai/gpt-oss-20b"),
+        ("API_BASE_URL", "https://api.example.com/v1"),
+        ("KEY_VAULT_URL", "https://contoso.vault.azure.net/"),
+    ):
+        assert not looks_like_dotenv_secret(key, value), key
+    for key, value in (
+        ("DB_PASSWORD", "correct-horse-battery-9"),
+        ("DB_PW", "Summer-Breeze-2024"),
+        ("HOOK_URL", "https://hooks.example.com/hooks/catch/1234567/bq7xk2m/"),
+        ("NTFY_TOKEN_URL", "https://ntfy.example/acme-alerts-production-Kq7xZ2"),
+        ("API_AUTH", "aX9kQm2pLw8vRt4z"),
+        ("SENTRY", "aX9kQm2pLw8vRt4z"),
+        ("DATABASE_URL", "postgres://app:hunter2real@db.example.com/app"),
+        ("SECRET_HOOK", "https://hooks.example.com/services/T0aX9kQm2/pLw8vRt4zNc"),
+    ):
+        assert looks_like_dotenv_secret(key, value), key
+
+
+def test_references_types_and_collections_are_not_hardcoded_credentials():
+    for path, line in (
+        ("a.py", 'json={"token": link["token"]}'),
+        ("a.py", '"secret_key": credential["secretKey"]}'),
+        ("a.py", "token = tokens[index]"),
+        ("a.js", "if(t.auth===undefined)return"),
+        ("a.py", "token: Annotated[str, StringConstraints(min_length=20)]"),
+        ("a.py", "password: Optional[str] = Field(default=None, max_length=72)"),
+        ("a.py", "headers={'Authorization': f\"Bearer {token.json()['access_token']}\"}"),
+        ("a.py", 'f"Authorization: Bearer {PUSH}\\r\\n"'),
+        ("a.py", "f\"authorization: {record['dispatches']}\""),
+        ("a.py", 'token = {"X-Csrf-Token": self.meta["token"]}'),
+        ("a.js", 'pass: ["check", "ok"], repair: ["reply", "warn"]'),
+        ("a.js", "credentials: {username: name, password: secret}"),
+        ("a.tsx", "<Panel secret={saved} />"),
+        ("a.md", "calls the API with `Authorization: Bearer <access token>`."),
+        ("a.md", "the user has `must_change_password = true`: at first sign-in"),
+        ("a.md", "ADMIN_API_KEY=your-own-admin-key"),
+        ("a.py", 'password = "<your password>"'),
+    ):
+        assert rule_ids(path, line) == [], line
+
+
+def test_prose_labels_and_fetch_modes_are_not_hardcoded_credentials():
+    for path, line in (
+        ("a.md", "Treat it like a password: don't put it in a chat."),
+        ("a.md", "| **No password: only the firewalls protect it** |"),
+        ("a.tsx", 'aria-label={visible ? "Hide password" : "Show password"}'),
+        ("a.tsx", "type={field.secret ? 'password' : 'text'}"),
+        ("a.tsx", 'label={x ? "Hide password" : "Show password"} size={24}'),
+        ("a.ts", "credentials: 'same-origin',"),
+        ("a.ts", 'credentials: "include",'),
+    ):
+        assert rule_ids(path, line) == [], line
+
+
+def test_the_new_exemptions_do_not_hide_a_literal_beside_them():
+    for path, line in (
+        ("a.py", 'json={"token": link["token"], "password": "hunter2real"}'),
+        ("a.py", 'password: Optional[str] = "hunter2real"'),
+        ("a.ts", 'password: string = "hunter2real"'),
+        ("a.py", 'credentials = {"user": "app", "password": "hunter2real"}'),
+        ("a.js", 'password: ["hunter2real"]'),
+        ("a.yml", "password: [hunter2real]"),
+        ("a.yml", "password: correct horse battery staple"),
+        ("a.md", "password: hunter2real is the one to use"),
+        ("a.py", 'credentials = {"admin": "Xk9#mQ2vL!"}'),
+        ("a.py", 'credentials = ["admin", "Xk9#mQ2vL!"]'),
+        ("a.py", 'token = [None, "Xk9mQ2vL7pRt"]'),
+        ("a.py", 'secret = {"value": "Xk9mQ2vL7pRt",'),
+        ("a.yml", "credentials: {admin: Xk9mQ2vL7pRt}"),
+        ("a.py", "# token=Xk9mQ2vL7pRt="),
+        ("a.py", 'conn(password=f"Xk9mQ2vL7p", dsn="{host}")'),
+        ("a.py", 'label = use_alt ? "token" : "Xk9mQ2vL7pRt"'),
+        ("a.cs", 'var cs = "Server=db;Password=Xk9[mQ2vL7;";'),
+        ("a.yml", "password: <Xk9>!mQ2vL"),
+        ("a.js", 'password = "' + "9f3a" * 400 + '"'),
+        ("a.md", "password: swordfish"),
+        ("a.ts", 'password: "include"'),
+        ("a.py", 'password = "wrong password!"'),
+        ("a.py", 'api_key="unused"'),
+    ):
+        assert GENERIC_SECRET_RULE_ID in rule_ids(path, line), line
+
+
+def test_names_joined_by_punctuation_are_not_high_entropy_strings():
+    for line in (
+        'ZipFile(buffer, "w", compression=ZIP_DEFLATED)',
+        "Row(model_version=MODEL_VERSION, n=1)",
+        "f(max_position_embeddings=MAX_LEN + 2)",
+        "http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles",
+        "/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe",
+        "see docs/worklog/2026-11-21-modular-structure-checks-builders-proof",
+        "plate-reader_cct-s-v2-india-run2_synthetic-mit-demo-only.onnx",
+        "supabase/migrations/20261121093000_publish_conflict",
+    ):
+        assert rule_ids("a.py", line) == [], line
+
+
+def test_embedded_images_and_terraform_lockfiles_are_not_high_entropy_strings():
+    blob = "Zx9Kq2mVbN7pLwR4tYaSdFgHjKlPoIuY" * 4
+    assert rule_ids("a.ipynb", f'"image/png": "iVBORw0KGgoAAAANSUhEUgAA{blob}"') == []
+    assert rule_ids("a.css", f"url(data:image/jpeg;base64,/9j/4AAQSkZJRg{blob})") == []
+    assert "high-entropy-string" in rule_ids("a.ipynb", f'"text/plain": "{blob}"')
+    assert rule_ids(".terraform.lock.hcl", f'"h1:{blob}="') == []
+
+
+def test_a_placeholder_password_in_a_url_is_not_a_leak():
+    for line in (
+        "postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/x",
+        "postgresql://app:$DB_PASSWORD@db/x",
+        "postgresql://{user}:{settings.password}@db/x",
+        "rtsp://<user>:<password>@<nvr-ip>:554/x",
+        "postgresql://USER:PASSWORD@host/x",
+        "rtsp://user:pass@192.168.1.64/x",
+        "https://user:***@example.com/x",
+    ):
+        assert "basic-auth-url" not in rule_ids("a.md", line), line
+    for line in (
+        "postgres://user:supersecret@db:5432/app",
+        "postgres://${DB_USER}:hunter2real@db/x",
+        "postgres://app:$ecret99!@db/x",
+        "mysql://root:$ecretPass9@db/app",
+        "a://u:${P}@h/x b://u:hunter2real@h/x",
+    ):
+        assert "basic-auth-url" in rule_ids("a.md", line), line
+
+
+def test_a_readable_prefix_does_not_hide_a_random_string():
+    line = 'x = "service_account_production_Zkv89Vn_a85jBUH_WHFm0Oc"'
+    assert "high-entropy-string" in rule_ids("a.py", line)
+
+
+def test_random_strings_do_not_read_as_words():
+    """Guards the entropy exemption: it must not launder random strings."""
+    rng = random.Random(20261229)  # noqa: S311 - reproducible test data
+    lower, upper, digits = string.ascii_lowercase, string.ascii_uppercase, string.digits
+    for alphabet in (
+        lower + upper + digits,
+        lower + upper + digits + "+/",
+        lower + upper + digits + "-_",
+        lower + upper,
+        lower + digits,
+        upper + digits,
+        upper + "234567",  # base32
+    ):
+        for length in (20, 32, 40, 64):
+            for prefix in ("", "session_identifier=", "/auth/password-reset/"):
+                missed = sum(
+                    reads_as_words(prefix + "".join(rng.choices(alphabet, k=length)))
+                    for _ in range(500)
+                )
+                assert missed <= 10, (alphabet, length, prefix, missed)
+
+
+def test_a_long_minified_line_is_scanned_in_reasonable_time():
+    """Judging every keyword against the rest of the line took 17s here, not 1s."""
+    started = time.perf_counter()
+    scan_text("bundle.js", "a.token=b.c,password:x[0]," * 4000)
+    assert time.perf_counter() - started < 10

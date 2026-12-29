@@ -146,11 +146,14 @@ PROVIDER_RULES: Tuple[Rule, ...] = (
         "JSON Web Token",
         re.compile(r"\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b"),
     ),
-    Rule(
-        "basic-auth-url",
-        "Credentials embedded in URL",
-        re.compile(r"\b[a-z][a-z0-9+.-]*://[^/\s:@]+:[^/\s:@]{3,}@", re.IGNORECASE),
-    ),
+)
+URL_CREDENTIALS_RE = re.compile(
+    r"\b[a-z][a-z0-9+.-]{0,30}://[^/\s:@]+:([^/\s:@]{3,})@", re.IGNORECASE
+)
+# The whole password is a variable or a mask: ${VAR}, $VAR, {var}, <password>, ***.
+# "$ecret99!" is not, because the match must cover all of it.
+URL_PASSWORD_REFERENCE_RE = re.compile(
+    r"\$?\{.*\}|\$[A-Z_][A-Z0-9_]*|\$[a-z]+(?:_[a-z]+)+|<.*>|%[A-Za-z_]+%|\*+|\.{3}"
 )
 
 # Generic credential-keyword assignment (e.g. DB_PASS=..., password: "..."),
@@ -162,17 +165,17 @@ GENERIC_SECRET_RULE_ID = "generic-secret-assignment"
 GENERIC_SECRET_DESCRIPTION = "hardcoded value assigned to a credential keyword"
 
 GENERIC_KEYWORD_RE = re.compile(
-    r"(?:^|[^A-Za-z0-9])"
+    r"(?<![A-Za-z0-9])"
     r"(?:passwd|password|passphrase|pwd|pass|secret(?:[_-]?key)?|token|access[_-]?token"
     r"|auth(?:[_-]?token)?|authorization|bearer|api[_-]?key|apikey|access[_-]?key"
     r"|client[_-]?secret|private[_-]?key|encryption[_-]?key|signing[_-]?key|session[_-]?key"
     r"|connection[_-]?string|conn[_-]?str|credentials?)"
-    r"[\"'`]?\s*[:=]\s*(\S.*)$",
+    r"[\"'`]?\s*[:=]\s*(?=\S)",
     re.IGNORECASE,
 )
 VALUE_PLACEHOLDER_RE = re.compile(
-    r"^(your|my|the|changeme|change[_-]?me|example|placeholder|redacted|dummy|sample|test"
-    r"|none|null|nil|undefined|true|false|xxx+|x{3,}|\*+|todo|tbd|password|passwd|secret"
+    r"^(your|your[-_ ][a-z_ -]+|my|the|changeme|change[_-]?me|example|placeholder|redacted|dummy|sample|test"
+    r"|none|null|nil|undefined|true|false|xxx+|x{3,}|\*+|todo|tbd|password|passwd|pass|secret"
     r"|token|value|string|auth|authorization|key|apikey|api[_-]?key|credentials?)$",
     re.IGNORECASE,
 )
@@ -190,13 +193,13 @@ AUTH_SCHEME_PREFIX_RE = re.compile(
 )
 # Expression punctuation cannot begin a credential literal. Catches the wreckage
 # left when a keyword sat inside a string literal and the capture therefore
-# starts at a stray quote.
-VALUE_FRAGMENT_START_RE = re.compile(r"^[,;:)\]}?]")
+# starts at a stray quote. "=" is the rest of a comparison (token === other).
+VALUE_FRAGMENT_START_RE = re.compile(r"^[,;:)\]}?=]")
 # A language string-prefix (Python f/r/b/u and combinations) directly before a quote.
 STRING_PREFIX_RE = re.compile(r"^(?:[fFrRbBuU]{1,2})(?=[\"'`])")
 INTERPOLATION_RE = re.compile(r"\$\{|\{\{|%\(|<%|#\{|\{[A-Za-z_][A-Za-z0-9_.]*\}")
 UNQUOTED_VALUE_SPLIT_RE = re.compile(r"[\s,;)}\]]")
-TRAILING_QUOTES_RE = re.compile(r"[\"'`]+$")
+TRAILING_QUOTES_RE = re.compile(r"[\"'`]+[:.,!?]*$")
 ENV_NAME_PLACEHOLDER_RE = re.compile(r"^[A-Z][A-Z0-9_]{2,}$")
 ANGLE_PLACEHOLDER_RE = re.compile(r"^<.*>$")
 LINE_SPLIT_RE = re.compile(r"\r?\n")
@@ -218,6 +221,36 @@ ROUTE_PARAM_RE = re.compile(r"[/]:[A-Za-z_]")
 # secret cannot appear inside the identifier that names it, whereas the reverse
 # would suppress a real one (AUTH = "s3cr3tAuthValue123").
 KEY_IDENTIFIER_RE = re.compile(r"([A-Za-z_][A-Za-z0-9_.$-]*)\s*[\"'`]?\s*[:=]\s*$")
+# How much of the line around a keyword is judged. Without a limit, a minified
+# bundle (one line, thousands of keywords) would take minutes.
+KEY_CONTEXT_LENGTH = 200
+VALUE_CONTEXT_LENGTH = 1000
+
+# An unquoted value that is a reference: {name}, <name>, or name["key"].
+VALUE_REFERENCE_START_RE = re.compile(
+    r"^(?:(?:\{[A-Za-z_][A-Za-z0-9_.]*\}|<[^<>]+>)(?![A-Za-z0-9!])"
+    r"|[A-Za-z_$][A-Za-z0-9_$]*\[([\"'])[^\"'\]]*\1\])"
+)
+# In code: a type or a subscript, Optional[str] / tokens[index].
+CODE_SUBSCRIPT_RE = re.compile(r"^[A-Za-z_$][A-Za-z0-9_$]*\[(?:[^\]]+\]|$)")
+# In code, "password: str = <value>": the value is what follows the annotation.
+CODE_ANNOTATION_RE = re.compile(
+    r"^[A-Za-z_][A-Za-z0-9_.]*(?:\[.*?\])?(?:\s*\|\s*[A-Za-z0-9_.\[\]]+)*\s*=(?![=>])\s*(?=\S)"
+)
+F_STRING_REFERENCE_RE = re.compile(r"^[rR]?[fF][rR]?([\"'])(?:(?!\1).)*\{[A-Za-z_]")
+# The brackets, string literals and bare words of a collection.
+COLLECTION_TOKEN_RE = re.compile(r"[\[{]|[\]}]|([\"'`])(?:(?!\1).)*\1|[^\s\"'`\[\]{},:]+")
+COLLECTION_KEY_END_RE = re.compile(r"\s*:")
+CALL_OR_SUBSCRIPT_RE = re.compile(r"[A-Za-z0-9_)\]]\[$|\($")
+# cond ? "Hide password" : <value> - the keyword is the text of the other branch.
+STRING_LITERAL_RE = re.compile(r"([\"'`])(?:(?!\1).)*\1")
+TERNARY_LABEL_RE = re.compile(r"\?\s*([\"'`])[^\"'`]*\1\s*:\s*$")
+# "Treat it like a password: don't put it in a chat" - a sentence, not a value.
+PROSE_RE = re.compile(r"^[a-z]{1,12}(?:'[a-z]+)?(?:,?\s+[A-Za-z][A-Za-z']*[,.;]?){2}")
+PROSE_EXTENSIONS = (".md", ".markdown", ".rst", ".adoc")
+# The three values the web platform defines for fetch()'s `credentials` option.
+FETCH_CREDENTIALS_KEY_RE = re.compile(r"credentials[\"'`]?\s*[:=]\s*$")
+FETCH_CREDENTIALS_MODES = frozenset({"omit", "same-origin", "include"})
 
 # ---------------------------------------------------------------------------
 # Entropy detection for high-entropy strings that carry no recognizable name.
@@ -239,6 +272,24 @@ VOWEL_RE = re.compile(r"[aeiouAEIOU]")
 LOWER_VOWEL_RE = re.compile(r"[aeiou]")
 NON_LETTER_RE = re.compile(r"[^A-Za-z]")
 NON_LOWER_RE = re.compile(r"[^a-z]")
+# Words change character class rarely (Windows|Power|Shell), random strings at
+# almost every character, so the average run length separates the two. A random
+# single-case string (base32) has long runs too, but it also has digits scattered
+# through it, few vowels and long stretches of consonants.
+WORD_RUN_RE = re.compile(r"[A-Z]?[a-z]+|[A-Z]+|[0-9]+")
+WORD_SEPARATOR_RE = re.compile(r"[^A-Za-z0-9]+")
+WORD_VOWEL_RE = re.compile(r"[aeiouy]", re.IGNORECASE)
+NOT_A_WORD_RE = re.compile(r"[b-df-hj-np-tv-xz]{5}|[a-z]{21}", re.IGNORECASE)
+SCATTERED_DIGITS_RE = re.compile(r"[0-9][A-Za-z]+[0-9]")
+NAME_MIN_RUN_LENGTH = 3  # the whole name, short parts such as "v2" included
+WORD_MIN_RUN_LENGTH = 4  # one part long enough to be a secret
+SHORT_PART_MIN_RUN_LENGTH = 2  # a part of five to seven characters
+SHORT_PART_MIN_LENGTH = 5
+WORD_MIN_VOWEL_RATIO = 0.25
+NAME_MAX_DIGIT_RATIO = 0.25
+NUMBER_MAX_LENGTH = 14  # a timestamp such as 20261121093000
+# Base64 of the PNG, JPEG, GIF and WebP file signatures: an embedded image.
+IMAGE_BASE64_PREFIXES = ("iVBORw0KGgo", "/9j/", "R0lGOD", "UklGR")
 
 LOCKFILE_NAMES = frozenset(
     {
@@ -256,6 +307,7 @@ LOCKFILE_NAMES = frozenset(
         "pipfile.lock",
         "podfile.lock",
         "flake.lock",
+        ".terraform.lock.hcl",
     }
 )
 
@@ -403,10 +455,37 @@ def echoes_its_key(value: str, key_context: str) -> bool:
     return len(flat_value) >= 4 and flat_value in flatten(key.group(1))
 
 
+def _is_label(literal: str) -> bool:
+    """Plain words ("Show password"), as opposed to anything holding a digit."""
+    return not DIGIT_RE.search(literal) and reads_as_words(literal)
+
+
+def _collection_elements(text: str, code_file: bool) -> List[str]:
+    """Values of the list or dict that opens ``text``: not keys, call arguments or
+    subscripts. In code only string literals are values; elsewhere bare words are too."""
+    elements = []
+    depth = 0
+    for token in COLLECTION_TOKEN_RE.finditer(text):
+        if token.group() in ("[", "{"):
+            depth += 1
+        elif token.group() in ("]", "}"):
+            depth -= 1
+            if depth == 0:
+                break
+        elif (
+            (token.group(1) or not code_file)
+            and not COLLECTION_KEY_END_RE.match(text, token.end())
+            and not CALL_OR_SUBSCRIPT_RE.search(text[max(0, token.start() - 2) : token.start()])
+        ):
+            elements.append(token.group())
+    return elements
+
+
 def looks_like_hardcoded_secret(
     raw_value: str,
     code_file: bool = False,
     key_context: str = "",
+    prose_file: bool = False,
 ) -> bool:
     """Is the value assigned to a credential keyword a hardcoded literal?
 
@@ -415,6 +494,14 @@ def looks_like_hardcoded_secret(
     hook.
     """
     value = str(raw_value).strip()
+    if TERNARY_LABEL_RE.search(key_context):
+        literal = STRING_LITERAL_RE.match(value)
+        if literal and _is_label(literal.group()):
+            return False
+    if code_file and key_context.rstrip().endswith(":"):
+        value = CODE_ANNOTATION_RE.sub("", value, count=1)
+    if F_STRING_REFERENCE_RE.match(value):
+        return False
     # Strip a language string-prefix so the quote is recognized: f"Bearer {t}", rb'...'.
     value = STRING_PREFIX_RE.sub("", value, count=1)
 
@@ -434,6 +521,17 @@ def looks_like_hardcoded_secret(
     value = AUTH_SCHEME_PREFIX_RE.sub("", value).strip()
 
     if not quoted:
+        if VALUE_REFERENCE_START_RE.match(value):
+            return False
+        if code_file and CODE_SUBSCRIPT_RE.match(value):
+            return False
+        if (code_file or prose_file) and PROSE_RE.match(value):
+            return False
+        if value.startswith(("[", "{")):
+            return any(
+                not _is_label(element) and looks_like_hardcoded_secret(element, code_file=code_file)
+                for element in _collection_elements(value, code_file)
+            )
         # Unquoted: the value ends at the first separator. A trailing quote closes
         # the string this value was embedded in (-H "Authorization: Bearer TOKEN").
         value = UNQUOTED_VALUE_SPLIT_RE.split(value)[0]
@@ -475,10 +573,42 @@ def looks_like_hardcoded_secret(
         return False
     if echoes_its_key(value, key_context):
         return False
+    if value in FETCH_CREDENTIALS_MODES and FETCH_CREDENTIALS_KEY_RE.search(key_context):
+        return False
     if ANGLE_PLACEHOLDER_RE.match(value) or value == "...":
         return False
 
     return True
+
+
+def _value_context(line: str, start: int) -> str:
+    """The part of the line a value is judged on; a longer string literal stays whole."""
+    end = start + VALUE_CONTEXT_LENGTH
+    if line[start] in "\"'`":
+        end = max(end, line.find(line[start], start + 1) + 1)
+    return line[start:end]
+
+
+def has_hardcoded_credential(line: str, code_file: bool = False, prose_file: bool = False) -> bool:
+    """Judge every credential keyword on the line, not only the first."""
+    return any(
+        looks_like_hardcoded_secret(
+            _value_context(line, match.end()),
+            code_file=code_file,
+            key_context=line[max(0, match.start() - KEY_CONTEXT_LENGTH) : match.end()],
+            prose_file=prose_file,
+        )
+        for match in GENERIC_KEYWORD_RE.finditer(line)
+    )
+
+
+def has_url_credentials(line: str) -> bool:
+    """Does a URL on the line carry a real password, not a variable or placeholder?"""
+    return any(
+        not URL_PASSWORD_REFERENCE_RE.fullmatch(password)
+        and not VALUE_PLACEHOLDER_RE.match(password)
+        for password in URL_CREDENTIALS_RE.findall(line)
+    )
 
 
 def is_code_file(file_path: str) -> bool:
@@ -618,13 +748,54 @@ def looks_like_identifier(token: str) -> bool:
     return few_digits and vowels / len(token) >= IDENTIFIER_MIN_VOWEL_RATIO
 
 
+def _reads_as_word(chunk: str) -> bool:
+    letters = NON_LETTER_RE.sub("", chunk)
+    runs = WORD_RUN_RE.findall(chunk)
+    if len(chunk) < NAME_SEGMENT_MIN_CHECK_LENGTH:
+        return len(chunk) >= len(runs) * SHORT_PART_MIN_RUN_LENGTH
+    return (
+        len(chunk) >= len(runs) * WORD_MIN_RUN_LENGTH
+        and _ratio_of(letters, WORD_VOWEL_RE) >= WORD_MIN_VOWEL_RATIO
+        and not SCATTERED_DIGITS_RE.search(chunk)
+        and not any(NOT_A_WORD_RE.search(run) for run in runs)
+    )
+
+
+def reads_as_words(text: str) -> bool:
+    """Names joined by punctuation: ``model_version=MODEL_VERSION``, a URL, a file name.
+
+    The text must read as words as a whole, and so must every chunk long enough
+    to be a secret - otherwise a long readable prefix would launder a random
+    string behind it.
+    """
+    if "+" in text:
+        return False  # base64, never part of a name
+    chunks = [
+        chunk
+        for chunk in WORD_SEPARATOR_RE.split(text)
+        if chunk and not (chunk.isdigit() and len(chunk) <= NUMBER_MAX_LENGTH)
+    ]
+    joined = "".join(chunks)
+    runs = sum(len(WORD_RUN_RE.findall(chunk)) for chunk in chunks)
+    return (
+        bool(chunks)
+        and len(joined) >= runs * NAME_MIN_RUN_LENGTH
+        and _ratio_of(joined, DIGIT_RE) <= NAME_MAX_DIGIT_RATIO
+        and all(_reads_as_word(chunk) for chunk in chunks if len(chunk) >= SHORT_PART_MIN_LENGTH)
+    )
+
+
 def has_high_entropy_token(line: str) -> bool:
     for token in ENTROPY_TOKEN_RE.findall(line):
+        if token.startswith(IMAGE_BASE64_PREFIXES):
+            continue
         for candidate in entropy_candidates(token):
             if len(candidate) < ENTROPY_MIN_LENGTH:
                 continue
             if looks_like_identifier(candidate):
                 continue  # natural identifier name, not a secret
+            if reads_as_words(candidate):
+                continue  # several names joined together, not a secret
             if shannon_entropy(candidate) >= ENTROPY_THRESHOLD:
                 return True
     return False
@@ -705,6 +876,7 @@ def scan_text(
     )
 
     code_file = is_code_file(file_path)
+    prose_file = name.endswith(PROSE_EXTENSIONS)
     # Twilio auth tokens are bare 32-hex strings (no prefix), indistinguishable
     # from an MD5 on their own. Only treat a 32-hex string as a token when the
     # file also carries Twilio context (an AC.../SK... SID or the word "twilio").
@@ -719,6 +891,11 @@ def scan_text(
             if rule.regex.search(line):
                 findings.append(Finding(file_path, line_number, rule.id, rule.description))
 
+        if has_url_credentials(line):
+            findings.append(
+                Finding(file_path, line_number, "basic-auth-url", "Credentials embedded in URL")
+            )
+
         if twilio_context and TWILIO_BARE_TOKEN_RE.search(line):
             findings.append(
                 Finding(
@@ -729,23 +906,10 @@ def scan_text(
                 )
             )
 
-        if generic:
-            match = GENERIC_KEYWORD_RE.search(line)
-            if match:
-                # Everything left of the value: the capture runs to end of line, so
-                # the remainder names the key the value was assigned to.
-                key_context = line[: len(line) - len(match.group(1))]
-                if looks_like_hardcoded_secret(
-                    match.group(1), code_file=code_file, key_context=key_context
-                ):
-                    findings.append(
-                        Finding(
-                            file_path,
-                            line_number,
-                            GENERIC_SECRET_RULE_ID,
-                            GENERIC_SECRET_DESCRIPTION,
-                        )
-                    )
+        if generic and has_hardcoded_credential(line, code_file, prose_file):
+            findings.append(
+                Finding(file_path, line_number, GENERIC_SECRET_RULE_ID, GENERIC_SECRET_DESCRIPTION)
+            )
 
         # One entropy finding per line is enough.
         if not skip_entropy and has_high_entropy_token(line):
@@ -872,8 +1036,14 @@ DOTENV_FILES = (
     ".env.production.local",
 )
 DOTENV_KEY_IS_SECRET_RE = re.compile(
-    r"(pass|pwd|secret|token|key|auth|cred|api|private|access|signature|salt)", re.IGNORECASE
+    r"(pass|pwd|secret|token|key|auth|cred|api|private|access|signature|salt|(?:^|_)pw(?:_|$))",
+    re.IGNORECASE,
 )
+# A URL with no user info, query or fragment: public if its host and path are words.
+DOTENV_PLAIN_URL_RE = re.compile(r"^[a-z][a-z0-9+.-]*://([^\s@?#]+)$", re.IGNORECASE)
+# Names joined by punctuation: smtp.office365.com, openai/gpt-oss-20b.
+DOTENV_NAME_RE = re.compile(r"^[A-Za-z0-9]+(?:[./:_-]+[A-Za-z0-9]+)+$")
+DOTENV_WHOLE_WORD_MAX_LENGTH = 12
 DOTENV_VALUE_STOPLIST_RE = re.compile(
     r"^(true|false|null|none|undefined|localhost|127\.0\.0\.1|0\.0\.0\.0|development"
     r"|production|staging|test|changeme|example|placeholder|your[_-].*|xxx+)$",
@@ -890,8 +1060,13 @@ def looks_like_dotenv_secret(key: str, value: str) -> bool:
         return False
     if value.isdigit():
         return False  # ports, ids
+    url = DOTENV_PLAIN_URL_RE.match(value)
+    if url and reads_as_words(url.group(1)):
+        return False
     if DOTENV_KEY_IS_SECRET_RE.search(key):
         return True
+    if DOTENV_NAME_RE.match(value) and reads_as_words(value):
+        return False  # a host, model or file name
     # Otherwise only treat long, random-looking values as secrets.
     return (
         len(value) >= 12
@@ -930,11 +1105,27 @@ def load_dotenv_secrets() -> List[str]:
     return secrets
 
 
-def _line_of_substring(content: str, needle: str) -> int:
-    index = content.find(needle)
-    if index == -1:
-        return 0
-    return len(LINE_SPLIT_RE.split(content[:index]))
+def _dotenv_secret_pattern(secret: str) -> str:
+    """A short word-like value ("postgres") must match as a whole word, or it would
+    be found inside others ("postgresql"). A long or random one cannot occur by
+    accident. ``\\n``, ``%3D`` and ``mysql -p`` may still come right before it."""
+    escaped = re.escape(secret)
+    if len(secret) < DOTENV_WHOLE_WORD_MAX_LENGTH and (secret.isalpha() or reads_as_words(secret)):
+        start = r"(?:(?<![A-Za-z0-9])|(?<=\\[nrt])|(?<=%[0-9A-Fa-f]{2})|(?<=-p))"
+        return rf"{start}{escaped}(?![A-Za-z0-9])"
+    return escaped
+
+
+def dotenv_secret_lines(content: str, secrets: Sequence[str]) -> List[int]:
+    """Lines holding a ``.env`` value, except those marked with an inline allow."""
+    if not secrets:
+        return []
+    pattern = re.compile("|".join(_dotenv_secret_pattern(secret) for secret in secrets))
+    return [
+        index + 1
+        for index, line in enumerate(LINE_SPLIT_RE.split(content))
+        if pattern.search(line) and not INLINE_ALLOW_RE.search(line)
+    ]
 
 
 # ---------------------------------------------------------------------------
@@ -998,17 +1189,15 @@ def scan_staged(
             continue
 
         # Highest-precision check: a real secret value from .env hardcoded here.
-        for secret in dotenv_secrets:
-            if secret in content:
-                findings.append(
-                    Finding(
-                        file_path,
-                        _line_of_substring(content, secret),
-                        "hardcoded-dotenv-secret",
-                        "a secret value from a .env file is hardcoded here",
-                    )
+        for line_number in dotenv_secret_lines(content, dotenv_secrets):
+            findings.append(
+                Finding(
+                    file_path,
+                    line_number,
+                    "hardcoded-dotenv-secret",
+                    "a secret value from a .env file is hardcoded here",
                 )
-                break  # one is enough to block; do not enumerate values
+            )
 
         # Env templates are meant to hold placeholder values, so skip the generic
         # keyword and entropy rules for them, but still catch a real provider token.

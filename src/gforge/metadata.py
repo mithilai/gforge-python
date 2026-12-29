@@ -24,7 +24,7 @@ PACKAGE_NAME = "gforge"
 
 #: Kept in sync with ``project.version`` in ``pyproject.toml``; used only when
 #: distribution metadata is unavailable (e.g. running straight from a checkout).
-_FALLBACK_VERSION = "0.1.3"
+_FALLBACK_VERSION = "0.1.4"
 
 # On Windows the running gforge.exe is itself on sys.path. Python 3.10+ keeps every
 # archive it searches open, and an open gforge.exe cannot be replaced by an update.

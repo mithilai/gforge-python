@@ -581,6 +581,8 @@ def test_prose_labels_and_fetch_modes_are_not_hardcoded_credentials():
         ("a.tsx", 'label={x ? "Hide password" : "Show password"} size={24}'),
         ("a.ts", "credentials: 'same-origin',"),
         ("a.ts", 'credentials: "include",'),
+        ("release.yml", "  id-token: write # OIDC: no long-lived token"),
+        ("release.yml", "permissions: { id-token: none }"),
     ):
         assert rule_ids(path, line) == [], line
 
@@ -608,6 +610,8 @@ def test_the_new_exemptions_do_not_hide_a_literal_beside_them():
         ("a.js", 'password = "' + "9f3a" * 400 + '"'),
         ("a.md", "password: swordfish"),
         ("a.ts", 'password: "include"'),
+        ("release.yml", "id-token: hunter2real"),
+        ("release.yml", "token: write"),
         ("a.py", 'password = "wrong password!"'),
         ("a.py", 'api_key="unused"'),
     ):

@@ -265,7 +265,7 @@ code and pushed people towards `--no-verify`:
 | Rule | This port |
 | --- | --- |
 | `.env` cross-reference | Honours `gforge:allow`, reports every matching line, skips public values (hosts, plain URLs, model names), and matches a short word-like value only as a whole word |
-| Generic secrets | Checks every keyword on a line and the value after a type annotation; ignores subscripts, types, collections of labels, prose, and `fetch` credential modes |
+| Generic secrets | Checks every keyword on a line and the value after a type annotation; ignores subscripts, types, collections of labels, prose, `fetch` credential modes, and the GitHub Actions `id-token` permission |
 | Entropy | Ignores names joined by punctuation (keyword arguments, URLs, file names), embedded images, and `.terraform.lock.hcl` |
 | Credentials in a URL | Ignores a variable or placeholder password (`${DB_PASSWORD}`, `<password>`) |
 

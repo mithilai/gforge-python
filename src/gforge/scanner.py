@@ -251,6 +251,9 @@ PROSE_EXTENSIONS = (".md", ".markdown", ".rst", ".adoc")
 # The three values the web platform defines for fetch()'s `credentials` option.
 FETCH_CREDENTIALS_KEY_RE = re.compile(r"credentials[\"'`]?\s*[:=]\s*$")
 FETCH_CREDENTIALS_MODES = frozenset({"omit", "same-origin", "include"})
+# The GitHub Actions permission `id-token: write`, and the levels it can take.
+ID_TOKEN_PERMISSION_KEY_RE = re.compile(r"(?<![A-Za-z0-9_-])id-token\s*:\s*$")
+ID_TOKEN_PERMISSIONS = frozenset({"read", "write", "none"})
 
 # ---------------------------------------------------------------------------
 # Entropy detection for high-entropy strings that carry no recognizable name.
@@ -574,6 +577,8 @@ def looks_like_hardcoded_secret(
     if echoes_its_key(value, key_context):
         return False
     if value in FETCH_CREDENTIALS_MODES and FETCH_CREDENTIALS_KEY_RE.search(key_context):
+        return False
+    if value in ID_TOKEN_PERMISSIONS and ID_TOKEN_PERMISSION_KEY_RE.search(key_context):
         return False
     if ANGLE_PLACEHOLDER_RE.match(value) or value == "...":
         return False

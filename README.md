@@ -121,13 +121,14 @@ value**. Detection runs several layers in order:
 
 1. **`.env` cross-reference** — the highest-precision signal: values read (in
    memory only) from your git-ignored `.env` files, matched verbatim in staged code.
+   Host names, plain URLs and model names in `.env` are not treated as secrets.
 2. **Provider rules** — fixed credential shapes for the major cloud and SaaS providers.
 3. **Generic secrets** — credential keywords assigned to a hardcoded value; smart
    enough to ignore `os.environ[...]`, function calls, f-strings and `${VAR}`
    interpolation, and obvious placeholders.
 4. **Entropy** — unnamed high-entropy strings, tuned to skip Git SHAs, UUIDs,
-   lockfiles, and file paths (a path is scored per segment, so a long import path
-   is not mistaken for a base64 blob).
+   lockfiles, embedded images, and names, paths and URLs made of words (a path is
+   scored per segment, so a long import path is not mistaken for a base64 blob).
 5. **Secret files** — `.env` (and `.env.*` except templates), `id_rsa`, `*.p12`/`*.pfx`,
    keystores, `.git-credentials`, `.netrc`, and more.
 
@@ -137,7 +138,8 @@ Detection is best-effort and complements — not replaces — good secret hygien
 
 Maximum coverage occasionally flags something safe. Three escape hatches:
 
-- **Inline:** add a `gforge:allow` (or `gitleaks:allow`) comment on the line.
+- **Inline:** add a `gforge:allow` (or `gitleaks:allow`) comment on the line. It
+  applies to every content rule, including the `.env` cross-reference.
 - **Per-repo:** add a path or pattern to a `.gforgeignore` file at the repo root
   (a `.gitleaksignore` is also honored):
 
@@ -240,8 +242,9 @@ python -m build                    # build the sdist and wheel
 
 ## Differences from the Node original
 
-The behaviour of the detection engine is intentionally identical; the differences
-are the ones Python's packaging model forces:
+The detection engine follows the original rule for rule, except for the
+false-positive fixes listed below. The other differences are the ones Python's
+packaging model forces:
 
 | | Node (`npm i -g gforge`) | Python (this port) |
 | --- | --- | --- |
@@ -255,6 +258,16 @@ are the ones Python's packaging model forces:
 The interpreter preference is inverted deliberately: any `node` runs the scanner
 equally well, but on Python the interpreter recorded at install time is the one
 GForge lives in, which keeps self-upgrade targeting the right environment.
+
+Detection changes made in this port, because the original rules blocked ordinary
+code and pushed people towards `--no-verify`:
+
+| Rule | This port |
+| --- | --- |
+| `.env` cross-reference | Honours `gforge:allow`, reports every matching line, skips public values (hosts, plain URLs, model names), and matches a short word-like value only as a whole word |
+| Generic secrets | Checks every keyword on a line and the value after a type annotation; ignores subscripts, types, collections of labels, prose, `fetch` credential modes, and the GitHub Actions `id-token` permission |
+| Entropy | Ignores names joined by punctuation (keyword arguments, URLs, file names), embedded images, and `.terraform.lock.hcl` |
+| Credentials in a URL | Ignores a variable or placeholder password (`${DB_PASSWORD}`, `<password>`) |
 
 ## Roadmap
 

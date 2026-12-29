@@ -12,7 +12,7 @@ import re
 import subprocess
 import sys
 from dataclasses import dataclass
-from pathlib import Path, PurePath
+from pathlib import Path, PureWindowsPath
 from typing import Callable, List, Mapping, Optional
 
 SUPPORTED_PLATFORMS = frozenset({"darwin", "linux", "win32"})
@@ -148,7 +148,7 @@ def _detect_shell_path(env: Mapping[str, str], platform_name: str) -> Optional[s
 
 
 def _normalize_shell_name(shell_path: str) -> str:
-    name = PurePath(shell_path).name.lower()
+    name = PureWindowsPath(shell_path).name.lower()  # splits on "/" and "\" on every OS
     if name == "powershell.exe":
         return "powershell"
     if name == "pwsh.exe":

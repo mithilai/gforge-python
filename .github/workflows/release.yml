@@ -27,7 +27,7 @@ jobs:
     strategy:
       fail-fast: true
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-24.04, macos-latest, windows-latest] # ubuntu-latest (26.04) has no Python 3.9
         python-version: ["3.9", "3.13"]
     steps:
       - uses: actions/checkout@v4
@@ -73,7 +73,7 @@ jobs:
     runs-on: ubuntu-latest
     environment: testpypi
     permissions:
-      id-token: write # OIDC: trusted publishing, no long-lived token
+      id-token: write # OIDC: trusted publishing, no long-lived token gforge:allow
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -90,7 +90,7 @@ jobs:
     runs-on: ubuntu-latest
     environment: pypi # protect this in repo settings to require a manual approval
     permissions:
-      id-token: write # OIDC: trusted publishing, no long-lived token
+      id-token: write # OIDC: trusted publishing, no long-lived token gforge:allow
     steps:
       - uses: actions/download-artifact@v4
         with:

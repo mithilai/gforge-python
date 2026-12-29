@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import importlib.metadata
 import re
 import sys
 from pathlib import Path
@@ -10,6 +11,7 @@ else:  # Python 3.9/3.10: tomllib landed in 3.11, tomli is its backport.
     import tomli as tomllib
 
 import gforge
+from gforge import metadata
 from gforge.metadata import DISTRIBUTION_NAME, PACKAGE_NAME, VERSION
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -100,3 +102,20 @@ def test_authors_are_name_only_so_every_credit_stays_visible():
     assert [a["name"] for a in authors][: len(ORIGINAL_AUTHORS)] == list(ORIGINAL_AUTHORS)
     assert all("email" not in author for author in authors), authors
     assert pyproject["project"]["maintainers"], "contact details must live on maintainers"
+
+
+def test_the_version_lookup_leaves_the_windows_launcher_closed(monkeypatch):
+    """Searching ``gforge.exe`` keeps it open, and then an update cannot replace it."""
+    searched = []
+    real = importlib.metadata.distributions
+
+    def spy(**kwargs):
+        searched.extend(kwargs["path"])
+        return real(**kwargs)
+
+    monkeypatch.setattr("importlib.metadata.distributions", spy)
+    monkeypatch.setattr("sys.path", ["C:/Python/Scripts/gforge.exe", *sys.path])
+    importlib.reload(metadata)
+
+    assert searched
+    assert not [entry for entry in searched if entry.endswith(".exe")]

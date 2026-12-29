@@ -13,8 +13,8 @@ installed.
 
 from __future__ import annotations
 
-from importlib.metadata import PackageNotFoundError
-from importlib.metadata import version as _distribution_version
+import sys
+from importlib.metadata import distributions
 
 #: The PyPI project name. Used for the registry lookup and the pip upgrade target.
 DISTRIBUTION_NAME = "gforge-python"
@@ -26,9 +26,13 @@ PACKAGE_NAME = "gforge"
 #: distribution metadata is unavailable (e.g. running straight from a checkout).
 _FALLBACK_VERSION = "0.1.3"
 
+# On Windows the running gforge.exe is itself on sys.path. Python 3.10+ keeps every
+# archive it searches open, and an open gforge.exe cannot be replaced by an update.
+_SEARCH_PATH = [entry for entry in sys.path if not entry.lower().endswith(".exe")]
+
 try:
-    VERSION: str = _distribution_version(DISTRIBUTION_NAME)
-except PackageNotFoundError:  # pragma: no cover - only hit in a bare checkout
+    VERSION: str = next(iter(distributions(name=DISTRIBUTION_NAME, path=_SEARCH_PATH))).version
+except StopIteration:  # pragma: no cover - only hit in a bare checkout
     VERSION = _FALLBACK_VERSION
 
 __all__ = ["DISTRIBUTION_NAME", "PACKAGE_NAME", "VERSION"]

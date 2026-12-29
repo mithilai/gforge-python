@@ -4,3 +4,6 @@
 # used to define and exercise detection.
 ^src/gforge/scanner\.py$
 ^tests/test_scanner\.py$
+^tests/test_scanner_git\.py$
+# Its examples show a commit being blocked, so they hold invented secrets.
+^README\.md$

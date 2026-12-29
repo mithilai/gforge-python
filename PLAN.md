@@ -45,6 +45,29 @@ The pre-commit hook delegates to a self-contained Python scanner
 - Optional gitleaks pass merged in when the binary is present.
 - Redacted output (never prints matched values).
 
+## Detection False Positives
+
+GForge blocked commits that held no secret in eight real projects, and twice the
+commit then went through with `--no-verify`. Each fix below is generic: text is
+ignored only when it reads as a name, a reference or a placeholder, so a random
+string still blocks.
+
+1. `gforge:allow` also applies to the `.env` cross-reference.
+2. Public values in `.env` (host names, plain URLs, model names) are not secrets,
+   and a short word-like value must match as a whole word.
+3. The `.env` cross-reference reports every matching line, not only the first.
+4. The keyword rule ignores subscripts, type annotations, collections, prose, UI
+   labels and `fetch` credential modes, and checks every keyword on a line.
+5. `name=VALUE` made of names is not a high-entropy string.
+6. Nor are URLs, paths and file names made of words, or embedded images.
+7. `user:password@host` with a variable or placeholder password is not a leak.
+
+How it is checked: a failing test first for each fix; a random-secret detection
+test that must not regress; rules tuned on the affected projects only, then
+confirmed once on projects not looked at while tuning.
+
+Not changed: the hook scans whole staged files, not only the changed lines.
+
 ## Port Status
 
 | Upstream module | Python module | State |

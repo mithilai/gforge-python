@@ -165,6 +165,12 @@ gforge: v1.2.0 is available (you have v1.1.0). Run: gforge update
 The background upgrade only runs when the hook's interpreter is the one GForge is
 installed into, so it can never install into the wrong environment.
 
+**On Windows with 0.1.3 or older**, run `python -m gforge update` instead, once:
+`gforge update` (and `gforge install`, when it upgrades) fails there with
+`WinError 32`, because Windows does not let pip replace the running `gforge.exe`.
+If it already failed and `gforge` stopped working, run
+`python -m pip install gforge-python` first.
+
 ## Configuration
 
 Behavior is controlled entirely through environment variables — there is no config

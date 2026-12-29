@@ -129,17 +129,37 @@ def perform_self_upgrade(
     run = runner if runner is not None else _run
     python = python_path if python_path is not None else sys.executable
 
-    status = run(
-        [
-            python,
-            "-m",
-            "pip",
-            "install",
-            "--upgrade",
-            "--disable-pip-version-check",
-            DISTRIBUTION_NAME,
-        ]
-    )
+    # Windows locks the gforge.exe this process was started from, so pip fails to
+    # replace it after already deleting the package. Renaming it is allowed. The
+    # file exists only on Windows, and not next to argv[0] for `python -m gforge`.
+    launcher = Path(sys.argv[0]).parent / f"{PACKAGE_NAME}.exe"
+    set_aside = launcher.with_name(f"{launcher.name}.old")
+    has_launcher = launcher.is_file()
+    if has_launcher:
+        try:
+            os.replace(launcher, set_aside)
+        except OSError as error:
+            return UpgradeResult(
+                ok=False,
+                error=f"cannot replace {launcher}: {error}. "
+                f'Run: "{python}" -m {PACKAGE_NAME} {command}',
+            )
+
+    try:
+        status = run(
+            [
+                python,
+                "-m",
+                "pip",
+                "install",
+                "--upgrade",
+                "--disable-pip-version-check",
+                DISTRIBUTION_NAME,
+            ]
+        )
+    finally:
+        if has_launcher and not launcher.exists():
+            os.replace(set_aside, launcher)
     if status != 0:
         return UpgradeResult(
             ok=False,

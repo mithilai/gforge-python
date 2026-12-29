@@ -16,6 +16,7 @@ if [ -z "$WHEEL" ] || [ ! -f "$WHEEL" ]; then
   echo "usage: $0 <path-to-wheel>" >&2
   exit 2
 fi
+WHEEL="$(cd "$(dirname "$WHEEL")" && pwd)/$(basename "$WHEEL")"
 PASS=0
 FAIL=0
 
@@ -173,6 +174,26 @@ printf '# stale\n' > "$HOME/.gforge/hooks/gforge_scan.py"
 grep -q "stale or modified" "$SB/v2.out"; check $? "verify reports a stale/modified engine"
 "$GF" update >/dev/null 2>&1
 "$GF" verify >"$SB/v3.out" 2>&1; check $? "update repairs it, verify passes again"
+
+echo
+echo "=== self-update ==="
+# Really upgrade through the `gforge` launcher: Windows locks a running .exe, so
+# replacing it used to fail halfway and leave no working gforge. The installed
+# metadata is relabelled 0.0.1 and pip is made to reinstall the wheel under test.
+WANT=$("$GF" version)
+"$PY" - <<'PYEOF'
+import importlib.metadata as m, re
+meta = next(f for f in m.files("gforge-python") if f.name == "METADATA").locate()
+text = meta.read_text(encoding="utf-8")
+meta.write_text(re.sub(r"(?m)^Version: .*$", "Version: 0.0.1", text, count=1), encoding="utf-8")
+PYEOF
+"$GF" version | grep -q "0\.0\.1"; check $? "an older gforge is installed"
+WHEEL_DIR=$(dirname "$WHEEL")
+WHEEL_DIR=$(cygpath -m "$WHEEL_DIR" 2>/dev/null || printf '%s' "$WHEEL_DIR")
+env -u GFORGE_NO_SELF_UPDATE PIP_FORCE_REINSTALL=1 PIP_NO_INDEX=1 PIP_FIND_LINKS="$WHEEL_DIR" "$GF" update >"$SB/up.out" 2>&1
+check $? "gforge update exits 0"
+if [ "$("$GF" version 2>&1)" = "$WANT" ]; then ok "gforge update installs the newer version"; else bad "gforge update installs the newer version"; cat "$SB/up.out"; fi
+"$GF" verify >/dev/null 2>&1; check $? "verify passes after the upgrade"
 
 echo
 echo "=== uninstall ==="

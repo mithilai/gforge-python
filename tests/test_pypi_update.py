@@ -126,3 +126,59 @@ def test_self_upgrade_guards_the_child_against_recursing(monkeypatch):
     import os
 
     assert "GFORGE_NO_SELF_UPDATE" not in os.environ
+
+
+@pytest.fixture
+def launcher(tmp_path, monkeypatch):
+    """A stand-in for the ``gforge.exe`` that Windows starts GForge through."""
+    path = tmp_path / "gforge.exe"
+    path.write_text("old")
+    monkeypatch.setattr("sys.argv", [str(tmp_path / "gforge"), "update"])
+    return path
+
+
+def test_self_upgrade_moves_the_running_launcher_out_of_pips_way(launcher):
+    """Windows refuses to replace a running .exe, but does allow renaming it."""
+
+    def runner(args):
+        if "pip" in args:
+            assert not launcher.exists()
+            launcher.write_text("new")
+        return 0
+
+    assert perform_self_upgrade("update", "9.9.9", runner=runner).ok
+    assert launcher.read_text() == "new"
+
+
+@pytest.mark.parametrize("status", [0, 1])
+def test_self_upgrade_puts_the_launcher_back_when_pip_did_not_replace_it(launcher, status):
+    perform_self_upgrade("update", "9.9.9", runner=lambda args: status)
+    assert launcher.read_text() == "old"
+
+
+def test_self_upgrade_puts_the_launcher_back_when_interrupted(launcher):
+    def runner(args):
+        raise KeyboardInterrupt
+
+    with pytest.raises(KeyboardInterrupt):
+        perform_self_upgrade("update", "9.9.9", runner=runner)
+    assert launcher.read_text() == "old"
+
+
+def test_self_upgrade_does_not_start_pip_when_the_launcher_cannot_be_moved(launcher, monkeypatch):
+    def refuse(source, target):
+        raise PermissionError("in use")
+
+    monkeypatch.setattr("os.replace", refuse)
+    calls = []
+    result = perform_self_upgrade(
+        "update",
+        "9.9.9",
+        runner=lambda args: calls.append(args) or 0,
+        python_path="C:/py/python.exe",
+    )
+
+    assert not result.ok
+    assert result.error is not None and '"C:/py/python.exe" -m gforge update' in result.error
+    assert calls == []
+    assert launcher.read_text() == "old"
